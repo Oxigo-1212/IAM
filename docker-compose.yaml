@@ -4,14 +4,14 @@ services:
     container_name: iam-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-iam_service}
-      POSTGRES_USER: ${DB_USERNAME:-iam_user}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-iam_password}
+      POSTGRES_USER: ${POSTGRES_USER:-iam_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iam_password}
     ports:
       - "${DB_PORT:-5432}:5432"
     volumes:
       - iam_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-iam_user} -d ${POSTGRES_DB:-iam_service}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-iam_user} -d ${POSTGRES_DB:-iam_service}"]
       interval: 5s
       timeout: 5s
       retries: 5
