@@ -5,10 +5,10 @@ import java.util.UUID;
 
 import org.IAM.dto.RegisterRequest;
 import org.IAM.dto.UserProfileResponse;
-import org.IAM.user.User;
-import org.IAM.user.UserProfile;
-import org.IAM.user.UserProfileRepository;
-import org.IAM.user.UserRepository;
+import org.IAM.repositories.User;
+import org.IAM.repositories.UserProfile;
+import org.IAM.repositories.UserProfileRepository;
+import org.IAM.repositories.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;

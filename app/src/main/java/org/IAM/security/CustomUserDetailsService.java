@@ -2,8 +2,8 @@ package org.IAM.security;
 
 import java.util.Locale;
 
-import org.IAM.user.User;
-import org.IAM.user.UserRepository;
+import org.IAM.repositories.User;
+import org.IAM.repositories.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;

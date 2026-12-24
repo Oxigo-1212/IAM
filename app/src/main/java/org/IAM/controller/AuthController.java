@@ -6,6 +6,8 @@ import org.IAM.dto.LoginRequest;
 import org.IAM.dto.LoginResponse;
 import org.IAM.service.AuthService;
 import org.IAM.service.JwtService;
+import org.IAM.service.RedisService;
+import org.IAM.service.RefreshTokenService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -22,10 +24,14 @@ import jakarta.validation.Valid;
 public class AuthController {
 	private final AuthService authService;
 	private final JwtService jwtService;
+	private final RefreshTokenService refreshTokenService;
+	private final RedisService redisService;
 
-	public AuthController(AuthService authService, JwtService jwtService){
+	public AuthController(AuthService authService, JwtService jwtService, RefreshTokenService refreshTokenService, RedisService redisService){
 		this.authService = authService;
 		this.jwtService = jwtService;
+		this.refreshTokenService = refreshTokenService;
+		this.redisService = redisService;
 	}
 
 	@PostMapping("/login")
@@ -36,7 +42,10 @@ public class AuthController {
 		} catch (BadCredentialsException | AccountStatusException ex) {
 			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 		}
-		String token = jwtService.issueAccessToken(userID);
-		return ResponseEntity.ok(new LoginResponse(token, "Bearer"));
+		String accessToken = jwtService.issueAccessToken(userID);
+		String refreshToken = refreshTokenService.generateRefreshToken();
+		this.redisService.set(userID.toString(), refreshToken);
+
+		return ResponseEntity.ok(new LoginResponse(accessToken, refreshToken, "Bearer"));
 	}
 }

@@ -5,6 +5,8 @@ import org.IAM.config.JwtConfig;
 import org.IAM.config.SecurityConfig;
 import org.IAM.service.AuthService;
 import org.IAM.service.JwtService;
+import org.IAM.service.RedisService;
+import org.IAM.service.RefreshTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -34,6 +36,12 @@ class LoginRequestValidationMvcTest {
 	private JwtService jwtService;
 
 	@MockitoBean
+	private RefreshTokenService refreshTokenService;
+
+	@MockitoBean
+	private RedisService redisService;
+
+	@MockitoBean
 	private UserDetailsService userDetailsService;
 
 	@Test
@@ -50,7 +58,7 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 
 	@Test
@@ -67,7 +75,7 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 
 	@Test
@@ -84,7 +92,7 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 
 	@Test
@@ -100,7 +108,7 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 
 	@Test
@@ -117,7 +125,7 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 
 	@Test
@@ -134,7 +142,7 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 
 	@Test
@@ -151,7 +159,7 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 
 	@Test
@@ -168,7 +176,7 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 
 	@Test
@@ -184,7 +192,7 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 
 	@Test
@@ -201,7 +209,7 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 
 	@Test
@@ -218,6 +226,6 @@ class LoginRequestValidationMvcTest {
 				.content(body))
 			.andExpect(status().isBadRequest());
 
-		verifyNoInteractions(this.authService, this.jwtService);
+		verifyNoInteractions(this.authService, this.jwtService, this.refreshTokenService, this.redisService);
 	}
 }

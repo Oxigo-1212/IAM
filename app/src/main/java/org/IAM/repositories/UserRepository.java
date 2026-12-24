@@ -1,4 +1,4 @@
-package org.IAM.user;
+package org.IAM.repositories;
 
 import java.util.Optional;
 import java.util.UUID;

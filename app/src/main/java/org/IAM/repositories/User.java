@@ -1,4 +1,4 @@
-package org.IAM.user;
+package org.IAM.repositories;
 import java.time.Instant;
 import java.util.UUID;
 
