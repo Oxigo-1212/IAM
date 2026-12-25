@@ -1,5 +1,6 @@
 package org.IAM.service;
 
+import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,6 +34,15 @@ public class RedisService {
 		redisTemplate.opsForValue().set(digest, userId, refreshTokenProperties.ttl());
 		redisTemplate.opsForSet().add(userId, digest);
 		redisTemplate.expire(userId, refreshTokenProperties.ttl());
+	}
+
+	public boolean allowResetRequest(UUID userId) {
+		return Boolean.TRUE.equals(redisTemplate.opsForValue()
+			.setIfAbsent("reset:cooldown:" + userId, "1", Duration.ofMinutes(1)));
+	}
+
+	public void saveResetCode(UUID userId, String codeHash) {
+		redisTemplate.opsForValue().set("reset:code:" + userId, codeHash, Duration.ofMinutes(10));
 	}
 
 	public void revoke(String refreshToken) {

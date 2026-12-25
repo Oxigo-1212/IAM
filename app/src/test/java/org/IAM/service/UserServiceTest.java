@@ -21,7 +21,8 @@ class UserServiceTest {
 	@Test
 	void updateProfile_preservesNullInputsAndClearsBlankText() {
 		var profiles = mock(UserProfileRepository.class);
-		var service = new UserService(mock(UserRepository.class), profiles, mock(PasswordEncoder.class));
+		var service = new UserService(mock(UserRepository.class), profiles, mock(PasswordEncoder.class),
+			mock(RedisService.class), mock(EmailService.class));
 		UUID userId = UUID.randomUUID();
 		LocalDate birthday = LocalDate.of(1995, 3, 15);
 		var profile = new UserProfile(mock(User.class), "Alice", "123", "Jakarta", birthday, "avatar.png");

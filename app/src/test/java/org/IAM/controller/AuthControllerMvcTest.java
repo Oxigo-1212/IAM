@@ -7,6 +7,7 @@ import org.IAM.config.SecurityConfig;
 import org.IAM.dto.LoginRequest;
 import org.IAM.exceptions.InvalidRefreshTokenException;
 import org.IAM.service.AuthService;
+import org.IAM.service.UserService;
 import org.IAM.service.JwtService;
 import org.IAM.service.RedisService;
 import org.IAM.service.RefreshTokenService;
@@ -42,6 +43,9 @@ class AuthControllerMvcTest {
 	private AuthService authService;
 
 	@MockitoBean
+	private UserService userService;
+
+	@MockitoBean
 	private JwtService jwtService;
 
 	@MockitoBean
@@ -52,6 +56,29 @@ class AuthControllerMvcTest {
 
 	@MockitoBean
 	private UserDetailsService userDetailsService;
+
+	@Test
+	void forgotPassword_acceptsEmailWithoutAuthentication() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/forgot-password")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"alice@example.com"}
+					"""))
+			.andExpect(status().isAccepted())
+			.andExpect(content().string(""));
+		verify(userService).forgotPassword("alice@example.com");
+	}
+
+	@Test
+	void forgotPassword_rejectsMalformedEmail() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/forgot-password")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"invalid"}
+					"""))
+			.andExpect(status().isBadRequest());
+		verifyNoInteractions(userService);
+	}
 
 	@Test
 	void login_whenValidCredentials_returnsAccessTokenRefreshTokenAndBearerType() throws Exception {
