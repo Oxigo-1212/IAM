@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import org.IAM.dto.RegisterRequest;
+import org.IAM.dto.UpdateProfileRequest;
 import org.IAM.dto.UserProfileResponse;
 import org.IAM.repositories.User;
 import org.IAM.repositories.UserProfile;
@@ -53,10 +54,41 @@ public class UserService {
 		this.userRepository.save(user);
 	}
 
-	@Transactional(readOnly = true)
-	public UserProfileResponse getProfile(UUID userID) {
-		UserProfile profile = userProfileRepository.findById(userID)
+	private UserProfile findProfile(UUID userId) {
+		return userProfileRepository.findById(userId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User profile not found"));
+	}
+
+	@Transactional
+	public void updateProfile(UUID userId, UpdateProfileRequest request) {
+		UserProfile profile = findProfile(userId);
+		if (request.fullName() != null) {
+			profile.setFullName(blankToNull(request.fullName()));
+		}
+		if (request.phoneNumber() != null) {
+			profile.setPhoneNumber(blankToNull(request.phoneNumber()));
+		}
+		if (request.address() != null) {
+			profile.setAddress(blankToNull(request.address()));
+		}
+		if (request.dateOfBirth() != null) {
+			profile.setDateOfBirth(request.dateOfBirth());
+		}
+		if (request.avatarUrl() != null) {
+			profile.setAvatarUrl(blankToNull(request.avatarUrl()));
+		}
+	}
+
+	private static String blankToNull(String value) {
+		if (value.isBlank()) {
+			return null;
+		}
+		return value;
+	}
+
+	@Transactional(readOnly = true)
+	public UserProfileResponse getProfile(UUID userId) {
+		UserProfile profile = findProfile(userId);
 
 		return new UserProfileResponse(
 				profile.getUserID(),

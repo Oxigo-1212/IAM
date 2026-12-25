@@ -24,7 +24,7 @@ public class UserProfile {
 
 	@OneToOne(fetch = FetchType.LAZY, optional = false)
 	@MapsId
-	@JoinColumn(name = "user_id")
+	@JoinColumn(name = "user_id", nullable = false)
 	private User user;
 
 	@Column(name = "full_name", length = 255)
@@ -87,5 +87,25 @@ public class UserProfile {
 	}
 	public Instant getUpdatedAt() {
 		return updatedAt;
+	}
+
+	public void setFullName(String fullName) {
+		this.fullName = fullName;
+	}
+
+	public void setPhoneNumber(String phoneNumber) {
+		this.phoneNumber = phoneNumber;
+	}
+
+	public void setAddress(String address) {
+		this.address = address;
+	}
+
+	public void setDateOfBirth(LocalDate dateOfBirth) {
+		this.dateOfBirth = dateOfBirth;
+	}
+
+	public void setAvatarUrl(String avatarUrl) {
+		this.avatarUrl = avatarUrl;
 	}
 }

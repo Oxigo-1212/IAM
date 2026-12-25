@@ -5,6 +5,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -18,6 +19,7 @@ import static org.mockito.Mockito.when;
 import org.IAM.config.JwtConfig;
 import org.IAM.config.SecurityConfig;
 import org.IAM.dto.RegisterRequest;
+import org.IAM.dto.UpdateProfileRequest;
 import org.IAM.dto.UserProfileResponse;
 import org.IAM.service.JwtService;
 import org.IAM.service.RedisService;
@@ -63,6 +65,39 @@ class UsersControllerMvcTest {
 
 	@MockitoBean                                                                                                                                                      
 	private UserDetailsService userDetailsService;                                                                                                                    
+
+	@Test
+	void updateProfile_usesAuthenticatedUserAndAcceptsPartialInput() throws Exception {
+		UUID userId = UUID.randomUUID();
+		mockMvc.perform(patch(GET_PROFILE_URL)
+				.with(jwt().jwt(token -> token.subject(userId.toString())))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"fullName":"Alice","phoneNumber":null}
+					"""))
+			.andExpect(status().isNoContent());
+
+		verify(userService).updateProfile(userId, new UpdateProfileRequest("Alice", null, null, null, null));
+	}
+
+	@Test
+	void updateProfile_requiresAuthentication() throws Exception {
+		mockMvc.perform(patch(GET_PROFILE_URL).contentType(MediaType.APPLICATION_JSON).content("{}"))
+			.andExpect(status().isUnauthorized());
+		verifyNoInteractions(userService);
+	}
+
+	@Test
+	void updateProfile_rejectsFutureBirthDate() throws Exception {
+		mockMvc.perform(patch(GET_PROFILE_URL)
+				.with(jwt().jwt(token -> token.subject(UUID.randomUUID().toString())))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"dateOfBirth":"2999-01-01"}
+					"""))
+			.andExpect(status().isBadRequest());
+		verifyNoInteractions(userService);
+	}
 
 	@Test
 	void changePassword_replacesSessionsAfterSuccess() throws Exception {

@@ -6,6 +6,7 @@ import org.IAM.dto.ChangePasswordRequest;
 import org.IAM.dto.ChangePasswordResponse;
 import org.IAM.dto.RegisterRequest;
 import org.IAM.dto.RegisterResponse;
+import org.IAM.dto.UpdateProfileRequest;
 import org.IAM.dto.UserProfileResponse;
 import org.IAM.service.JwtService;
 import org.IAM.service.RedisService;
@@ -18,6 +19,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -57,6 +59,13 @@ public class UsersController {
 	public ResponseEntity<UserProfileResponse> getMe(@AuthenticationPrincipal Jwt jwt) {
 		UUID userId = UUID.fromString(jwt.getSubject());
 		return ResponseEntity.ok(userService.getProfile(userId));
+	}
+
+	@PatchMapping("/me")
+	public ResponseEntity<Void> updateProfile(@AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestBody UpdateProfileRequest request) {
+		userService.updateProfile(UUID.fromString(jwt.getSubject()), request);
+		return ResponseEntity.noContent().build();
 	}
 
 	@PostMapping("/changePassword")
