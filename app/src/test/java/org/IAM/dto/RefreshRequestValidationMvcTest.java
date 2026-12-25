@@ -4,6 +4,7 @@ import org.IAM.controller.AuthController;
 import org.IAM.config.JwtConfig;
 import org.IAM.config.SecurityConfig;
 import org.IAM.service.AuthService;
+import org.IAM.service.UserService;
 import org.IAM.service.JwtService;
 import org.IAM.service.RedisService;
 import org.IAM.service.RefreshTokenService;
@@ -31,6 +32,9 @@ class RefreshRequestValidationMvcTest {
 
 	@MockitoBean
 	private AuthService authService;
+
+	@MockitoBean
+	private UserService userService;
 
 	@MockitoBean
 	private JwtService jwtService;

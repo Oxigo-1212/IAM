@@ -1,5 +1,6 @@
 package org.IAM.service;
 
+import java.security.SecureRandom;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -10,7 +11,11 @@ import org.IAM.repositories.User;
 import org.IAM.repositories.UserProfile;
 import org.IAM.repositories.UserProfileRepository;
 import org.IAM.repositories.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.mail.MailException;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,14 +25,42 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class UserService {
+	private static final Logger log = LoggerFactory.getLogger(UserService.class);
+	private final SecureRandom random = new SecureRandom();
+	private final RedisService redisService;
+	private final EmailService emailService;
 	private final UserRepository userRepository;
 	private final UserProfileRepository userProfileRepository;
 	private final PasswordEncoder passwordEncoder;
 
-	public UserService(UserRepository userRepository,UserProfileRepository userProfileRepository, PasswordEncoder passwordEncoder) {
+	public UserService(UserRepository userRepository, UserProfileRepository userProfileRepository,
+			PasswordEncoder passwordEncoder, RedisService redisService, EmailService emailService) {
 		this.userRepository = userRepository;
 		this.userProfileRepository = userProfileRepository;
 		this.passwordEncoder = passwordEncoder;
+		this.redisService = redisService;
+		this.emailService = emailService;
+	}
+
+	@Async
+	public void forgotPassword(String email) {
+		User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT)).orElse(null);
+		if (user == null || !Boolean.TRUE.equals(user.getIsActive())) {
+			return;
+		}
+		if (!redisService.allowResetRequest(user.getUserID())) {
+			return;
+		}
+
+		String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
+		redisService.saveResetCode(user.getUserID(), passwordEncoder.encode(code));
+		try {
+			emailService.send(user.getEmail(), "Your password reset code",
+				"Your code is " + code + ". It expires in 10 minutes.\n\n"
+				+ "If you didn't request a password reset, ignore this email.");
+		} catch (MailException ex) {
+			log.error("Password reset email delivery failed ({})", ex.getClass().getSimpleName());
+		}
 	}
 	
 	@Transactional

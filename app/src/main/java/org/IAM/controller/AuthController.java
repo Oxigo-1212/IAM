@@ -2,6 +2,7 @@ package org.IAM.controller;
 
 import java.util.UUID;
 
+import org.IAM.dto.ForgotPasswordRequest;
 import org.IAM.dto.LoginRequest;
 import org.IAM.dto.LoginResponse;
 import org.IAM.dto.RefreshRequest;
@@ -11,6 +12,7 @@ import org.IAM.service.AuthService;
 import org.IAM.service.JwtService;
 import org.IAM.service.RedisService;
 import org.IAM.service.RefreshTokenService;
+import org.IAM.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -32,11 +34,21 @@ public class AuthController {
 	private final RefreshTokenService refreshTokenService;
 	private final RedisService redisService;
 
-	public AuthController(AuthService authService, JwtService jwtService, RefreshTokenService refreshTokenService, RedisService redisService){
+	private final UserService userService;
+
+	public AuthController(AuthService authService, JwtService jwtService, RefreshTokenService refreshTokenService,
+			RedisService redisService, UserService userService) {
 		this.authService = authService;
 		this.jwtService = jwtService;
 		this.refreshTokenService = refreshTokenService;
 		this.redisService = redisService;
+		this.userService = userService;
+	}
+
+	@PostMapping("/forgot-password")
+	public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+		userService.forgotPassword(request.email());
+		return ResponseEntity.accepted().build();
 	}
 
 	@PostMapping("/refresh")
