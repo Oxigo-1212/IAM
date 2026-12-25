@@ -3,7 +3,7 @@ package org.IAM.service;
 import java.util.UUID;
 
 import org.IAM.dto.LoginRequest;
-import org.IAM.security.CustomUserDetails;
+import org.IAM.repositories.CustomUserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;

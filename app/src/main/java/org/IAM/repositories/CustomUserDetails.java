@@ -1,10 +1,9 @@
-package org.IAM.security;
+package org.IAM.repositories;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
-import org.IAM.repositories.User;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;

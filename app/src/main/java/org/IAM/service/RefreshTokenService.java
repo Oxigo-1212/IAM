@@ -8,17 +8,14 @@ import java.util.Base64;
 import java.util.HexFormat;
 
 import org.IAM.config.RefreshTokenProperties;
-import org.springframework.data.redis.core.script.DigestUtils;
 import org.springframework.stereotype.Service;
 
 @Service
 public class RefreshTokenService {
 	private final SecureRandom secureRandom;
-	private final RefreshTokenProperties refreshTokenProperties;
 
 	RefreshTokenService(RefreshTokenProperties refreshTokenProperties) {
 		this.secureRandom = new SecureRandom();
-		this.refreshTokenProperties = refreshTokenProperties;
 	}
 
 	public String generateRefreshToken() {

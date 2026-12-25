@@ -4,6 +4,9 @@ import java.util.UUID;
 
 import org.IAM.dto.LoginRequest;
 import org.IAM.dto.LoginResponse;
+import org.IAM.dto.RefreshRequest;
+import org.IAM.dto.RefreshResponse;
+import org.IAM.exceptions.InvalidRefreshTokenException;
 import org.IAM.service.AuthService;
 import org.IAM.service.JwtService;
 import org.IAM.service.RedisService;
@@ -32,6 +35,16 @@ public class AuthController {
 		this.jwtService = jwtService;
 		this.refreshTokenService = refreshTokenService;
 		this.redisService = redisService;
+	}
+
+	@PostMapping("/refresh")
+	public ResponseEntity<RefreshResponse> refresh(@RequestBody @Valid RefreshRequest refreshRequest) {
+		try{
+			UUID userId = redisService.verify(refreshRequest.refreshToken());
+			return ResponseEntity.ok(new RefreshResponse(jwtService.issueAccessToken(userId)));
+		} catch (InvalidRefreshTokenException e) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+		}
 	}
 
 	@PostMapping("/login")

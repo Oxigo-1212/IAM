@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.IAM.config.JwtConfig;
 import org.IAM.config.SecurityConfig;
 import org.IAM.dto.LoginRequest;
+import org.IAM.exceptions.InvalidRefreshTokenException;
 import org.IAM.service.AuthService;
 import org.IAM.service.JwtService;
 import org.IAM.service.RedisService;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -31,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthControllerMvcTest {
 
 	private static final String LOGIN_URL = "/api/v1/auth/login";
+	private static final String REFRESH_URL = "/api/v1/auth/refresh";
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -95,5 +98,87 @@ class AuthControllerMvcTest {
 			.andExpect(status().isUnauthorized());
 
 		verifyNoInteractions(this.jwtService, this.refreshTokenService, this.redisService);
+	}
+
+	@Test
+	void refresh_whenValidRefreshToken_returnsAccessToken() throws Exception {
+		UUID userId = UUID.randomUUID();
+		when(this.redisService.verify("valid-token")).thenReturn(userId);
+		when(this.jwtService.issueAccessToken(userId)).thenReturn("new-jwt");
+
+		String body = """
+				{
+				  "refreshToken": "valid-token"
+				}
+				""";
+
+		this.mockMvc.perform(post(REFRESH_URL)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.accessToken").value("new-jwt"));
+	}
+
+	@Test
+	void refresh_whenEmptyRefreshToken_returnsUnauthorized() throws Exception {
+		when(this.redisService.verify(""))
+			.thenThrow(new InvalidRefreshTokenException("Invalid token"));
+
+		String body = """
+				{
+				  "refreshToken": ""
+				}
+				""";
+
+		this.mockMvc.perform(post(REFRESH_URL)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+			.andExpect(status().isUnauthorized())
+			.andExpect(content().string(""));
+
+		verify(this.redisService).verify("");
+		verifyNoInteractions(this.jwtService);
+	}
+
+	@Test
+	void refresh_whenBlankRefreshToken_returnsUnauthorized() throws Exception {
+		when(this.redisService.verify("   "))
+			.thenThrow(new InvalidRefreshTokenException("Invalid token"));
+
+		String body = """
+				{
+				  "refreshToken": "   "
+				}
+				""";
+
+		this.mockMvc.perform(post(REFRESH_URL)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+			.andExpect(status().isUnauthorized())
+			.andExpect(content().string(""));
+
+		verify(this.redisService).verify("   ");
+		verifyNoInteractions(this.jwtService);
+	}
+
+	@Test
+	void refresh_whenUnknownRefreshToken_returnsUnauthorized() throws Exception {
+		when(this.redisService.verify("unknown-token"))
+			.thenThrow(new InvalidRefreshTokenException("Invalid token"));
+
+		String body = """
+				{
+				  "refreshToken": "unknown-token"
+				}
+				""";
+
+		this.mockMvc.perform(post(REFRESH_URL)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+			.andExpect(status().isUnauthorized())
+			.andExpect(content().string(""));
+
+		verify(this.redisService).verify("unknown-token");
+		verifyNoInteractions(this.jwtService);
 	}
 }

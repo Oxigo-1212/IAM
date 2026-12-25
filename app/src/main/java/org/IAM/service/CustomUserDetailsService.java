@@ -1,7 +1,8 @@
-package org.IAM.security;
+package org.IAM.service;
 
 import java.util.Locale;
 
+import org.IAM.repositories.CustomUserDetails;
 import org.IAM.repositories.User;
 import org.IAM.repositories.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
