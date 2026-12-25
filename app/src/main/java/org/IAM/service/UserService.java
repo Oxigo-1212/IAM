@@ -10,6 +10,8 @@ import org.IAM.repositories.UserProfile;
 import org.IAM.repositories.UserProfileRepository;
 import org.IAM.repositories.UserRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,8 +28,9 @@ public class UserService {
 		this.userProfileRepository = userProfileRepository;
 		this.passwordEncoder = passwordEncoder;
 	}
+	
 	@Transactional
-	public User register(RegisterRequest registerRequest){
+	public void register(RegisterRequest registerRequest){
 		String email = registerRequest.email().trim().toLowerCase(Locale.ENGLISH);
 
 		if(userRepository.existsByEmail(email)){
@@ -38,8 +41,16 @@ public class UserService {
 		User savedUser = userRepository.save(new User(email, hashedPassword));
 		UserProfile userProfile = new UserProfile(savedUser, null, null, null, null, null);
 		userProfileRepository.save(userProfile);
+	}
 
-		return savedUser;
+	@Transactional 
+	public void changePassword(UUID userId, String newPassword, String oldPassword) {
+		User user = this.userRepository.findById(userId).orElseThrow(() ->  new UsernameNotFoundException("User is not found"));
+		if(!passwordEncoder.matches(oldPassword, user.getPassword())) {
+			throw new BadCredentialsException("Invalid credential");
+		}
+		user.setPassword(this.passwordEncoder.encode(newPassword));
+		this.userRepository.save(user);
 	}
 
 	@Transactional(readOnly = true)

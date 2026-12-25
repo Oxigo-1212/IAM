@@ -74,5 +74,8 @@ public class User {
 	public Boolean getIsActive() {
 		return isActive;
 	}
+	public void setPassword(String password) {
+		this.password = password;
+	}
 }
 

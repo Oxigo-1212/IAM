@@ -1,5 +1,6 @@
 package org.IAM.controller;
 
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -72,7 +73,8 @@ class UsersControllerMvcTest {
 				  "password": "Password123!"
 				}
 				""";
-		when(this.userService.register(registerRequest)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
+		doThrow(new ResponseStatusException(HttpStatus.CONFLICT))
+			.when(this.userService).register(registerRequest);
 		this.mockMvc.perform(post(REGISTER_URL)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body))

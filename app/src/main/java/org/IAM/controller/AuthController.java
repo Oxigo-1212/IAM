@@ -41,7 +41,8 @@ public class AuthController {
 	public ResponseEntity<RefreshResponse> refresh(@RequestBody @Valid RefreshRequest refreshRequest) {
 		try{
 			UUID userId = redisService.verify(refreshRequest.refreshToken());
-			return ResponseEntity.ok(new RefreshResponse(jwtService.issueAccessToken(userId)));
+			return ResponseEntity.ok(new RefreshResponse(jwtService.issueAccessToken(userId),
+						refreshTokenService.generateRefreshToken(refreshTokenService.extractSessionId(refreshRequest.refreshToken()))));
 		} catch (InvalidRefreshTokenException e) {
 			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 		}

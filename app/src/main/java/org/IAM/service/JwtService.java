@@ -29,7 +29,7 @@ public class JwtService {
 		JwtClaimsSet claims = JwtClaimsSet.builder()
 			.issuer(properties.issuer())
 			.subject(userId.toString())
-			.issuedAt(issuedAt)
+			.issuedAt(issuedAt) // For development only
 			.expiresAt(issuedAt.plus(properties.accessTokenTtl()))
 			.build();
 		return this.jwtEncoder.encode(JwtEncoderParameters.from(ACCESS_TOKEN_HEADER, claims)).getTokenValue();

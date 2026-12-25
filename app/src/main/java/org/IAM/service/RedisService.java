@@ -19,7 +19,6 @@ public class RedisService {
 		this.refreshTokenService = refreshTokenService;
 	}
 
-	// Prototype will be writing in Exception later
 	public UUID verify(String refreshToken) throws InvalidRefreshTokenException {
 		String userId = redisTemplate.opsForValue().get(refreshTokenService.hashRefreshToken(refreshToken));
 		if(userId == null) {
