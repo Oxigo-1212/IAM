@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.IAM.service.JwtService;
+import org.IAM.service.RedisService;
+import org.IAM.service.RefreshTokenService;
 import org.IAM.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +29,15 @@ class RegisterRequestValidationMvcTest {
 
 	@MockitoBean
 	private UserService userService;
+
+	@MockitoBean
+	private RedisService redisService;
+
+	@MockitoBean
+	private RefreshTokenService refreshTokenService;
+
+	@MockitoBean
+	private JwtService jwtService;
 
 	@Test
 	void register_withNullEmail_returnsBadRequest() throws Exception {

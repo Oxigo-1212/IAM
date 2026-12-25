@@ -1,7 +1,9 @@
 package org.IAM.controller;
 
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -17,6 +19,9 @@ import org.IAM.config.JwtConfig;
 import org.IAM.config.SecurityConfig;
 import org.IAM.dto.RegisterRequest;
 import org.IAM.dto.UserProfileResponse;
+import org.IAM.service.JwtService;
+import org.IAM.service.RedisService;
+import org.IAM.service.RefreshTokenService;
 import org.IAM.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +29,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,6 +41,10 @@ class UsersControllerMvcTest {
 
 	private static final String REGISTER_URL = "/api/v1/users/register";
 	private static final String GET_PROFILE_URL = "/api/v1/users/me";
+	private static final String CHANGE_PASSWORD_URL = "/api/v1/users/changePassword";
+	private static final String PASSWORD_BODY = """
+		{"oldPassword":"Password123!", "newPassword":"Another123!"}
+		""";
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -42,8 +52,50 @@ class UsersControllerMvcTest {
 	@MockitoBean
 	private UserService userService;
 
+	@MockitoBean
+	private RedisService redisService;
+
+	@MockitoBean
+	private RefreshTokenService refreshTokenService;
+
+	@MockitoBean
+	private JwtService jwtService;
+
 	@MockitoBean                                                                                                                                                      
 	private UserDetailsService userDetailsService;                                                                                                                    
+
+	@Test
+	void changePassword_replacesSessionsAfterSuccess() throws Exception {
+		UUID userId = UUID.randomUUID();
+		when(refreshTokenService.generateRefreshToken()).thenReturn("fresh-token");
+		when(jwtService.issueAccessToken(userId)).thenReturn("fresh-jwt");
+
+		mockMvc.perform(post(CHANGE_PASSWORD_URL)
+				.with(jwt().jwt(token -> token.subject(userId.toString())))
+				.contentType(MediaType.APPLICATION_JSON).content(PASSWORD_BODY))
+			.andExpect(status().isAccepted())
+			.andExpect(jsonPath("$.accessToken").value("fresh-jwt"))
+			.andExpect(jsonPath("$.refreshToken").value("fresh-token"));
+
+		var order = inOrder(userService, redisService);
+		order.verify(userService).changePassword(userId, "Another123!", "Password123!");
+		order.verify(redisService).revokeAll(userId);
+		order.verify(redisService).set(userId.toString(), "fresh-token");
+	}
+
+	@Test
+	void changePassword_wrongPasswordLeavesSessionsUntouched() throws Exception {
+		UUID userId = UUID.randomUUID();
+		doThrow(new BadCredentialsException("Incorrect password"))
+			.when(userService).changePassword(userId, "Another123!", "Password123!");
+
+		mockMvc.perform(post(CHANGE_PASSWORD_URL)
+				.with(jwt().jwt(token -> token.subject(userId.toString())))
+				.contentType(MediaType.APPLICATION_JSON).content(PASSWORD_BODY))
+			.andExpect(status().isBadRequest());
+
+		verifyNoInteractions(redisService, jwtService, refreshTokenService);
+	}
 
 	@Test
 	void register_withValidInput_returnsCreated() throws Exception {

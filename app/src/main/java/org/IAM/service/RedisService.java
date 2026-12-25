@@ -1,5 +1,6 @@
 package org.IAM.service;
 
+import java.util.Set;
 import java.util.UUID;
 
 import org.IAM.config.RefreshTokenProperties;
@@ -30,5 +31,26 @@ public class RedisService {
 	public void set(String userId, String refreshToken) {
 		String digest = refreshTokenService.hashRefreshToken(refreshToken);
 		redisTemplate.opsForValue().set(digest, userId, refreshTokenProperties.ttl());
+		redisTemplate.opsForSet().add(userId, digest);
+		redisTemplate.expire(userId, refreshTokenProperties.ttl());
+	}
+
+	public void revoke(String refreshToken) {
+		String digest = refreshTokenService.hashRefreshToken(refreshToken);
+		// Only one concurrent refresh can claim this token.
+		String userId = redisTemplate.opsForValue().getAndDelete(digest);
+		if (userId == null) {
+			throw new InvalidRefreshTokenException("Invalid token");
+		}
+		redisTemplate.opsForSet().remove(userId, digest);
+	}
+
+	public void revokeAll(UUID userId) {
+		String key = userId.toString();
+		Set<String> hashes = redisTemplate.opsForSet().members(key);
+		if (hashes != null && !hashes.isEmpty()) {
+			redisTemplate.delete(hashes);
+		}
+		redisTemplate.delete(key);
 	}
 }

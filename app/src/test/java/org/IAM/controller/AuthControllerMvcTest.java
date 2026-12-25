@@ -101,9 +101,11 @@ class AuthControllerMvcTest {
 	}
 
 	@Test
-	void refresh_whenValidRefreshToken_returnsAccessToken() throws Exception {
+	void refresh_whenValidRefreshToken_returnsRotatedTokens() throws Exception {
 		UUID userId = UUID.randomUUID();
 		when(this.redisService.verify("valid-token")).thenReturn(userId);
+		when(refreshTokenService.extractSessionId("valid-token")).thenReturn("session");
+		when(refreshTokenService.generateRefreshToken("session")).thenReturn("new-token");
 		when(this.jwtService.issueAccessToken(userId)).thenReturn("new-jwt");
 
 		String body = """
@@ -116,7 +118,10 @@ class AuthControllerMvcTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.accessToken").value("new-jwt"));
+			.andExpect(jsonPath("$.accessToken").value("new-jwt"))
+			.andExpect(jsonPath("$.refreshToken").value("new-token"));
+
+		verify(redisService).set(userId.toString(), "new-token");
 	}
 
 	@Test

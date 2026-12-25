@@ -3,9 +3,13 @@ package org.IAM.controller;
 import java.util.UUID;
 
 import org.IAM.dto.ChangePasswordRequest;
+import org.IAM.dto.ChangePasswordResponse;
 import org.IAM.dto.RegisterRequest;
 import org.IAM.dto.RegisterResponse;
 import org.IAM.dto.UserProfileResponse;
+import org.IAM.service.JwtService;
+import org.IAM.service.RedisService;
+import org.IAM.service.RefreshTokenService;
 import org.IAM.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +30,17 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/v1/users")
 public class UsersController {
 	private final UserService userService;
+	private final RedisService redisService;
+	private final RefreshTokenService refreshTokenService;
+	private final JwtService jwtService;
 
-	public UsersController(UserService userService) {
+	public UsersController(UserService userService,
+			RedisService redisService, RefreshTokenService refreshTokenService,
+			JwtService jwtService) {
 		this.userService = userService;
-
+		this.redisService = redisService;
+		this.refreshTokenService = refreshTokenService;
+		this.jwtService = jwtService;
 	}
 
 	@PostMapping("/register") 
@@ -49,11 +60,16 @@ public class UsersController {
 	}
 
 	@PostMapping("/changePassword")
-	public ResponseEntity<ChangePasswordRequest> changePassword(@AuthenticationPrincipal Jwt jwt, @RequestBody @Valid ChangePasswordRequest changePasswordRequest){
+	public ResponseEntity<ChangePasswordResponse> changePassword(@AuthenticationPrincipal Jwt jwt, @RequestBody @Valid ChangePasswordRequest changePasswordRequest){
 		try {
-			this.userService.changePassword(UUID.fromString(jwt.getSubject()),
+			UUID userId = UUID.fromString(jwt.getSubject());
+			this.userService.changePassword(userId,
 					changePasswordRequest.newPassword(), changePasswordRequest.oldPassword());
-			return ResponseEntity.ok().build();
+			redisService.revokeAll(userId);
+			String refreshToken = this.refreshTokenService.generateRefreshToken();
+			String accessToken = jwtService.issueAccessToken(userId);
+			redisService.set(userId.toString(), refreshToken);
+			return ResponseEntity.accepted().body(new ChangePasswordResponse(accessToken, refreshToken));
 		} catch (UsernameNotFoundException  | BadCredentialsException ex) {
 			return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
 		}

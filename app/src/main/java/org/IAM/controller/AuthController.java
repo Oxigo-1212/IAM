@@ -15,6 +15,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.AccountStatusException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,10 +41,15 @@ public class AuthController {
 
 	@PostMapping("/refresh")
 	public ResponseEntity<RefreshResponse> refresh(@RequestBody @Valid RefreshRequest refreshRequest) {
-		try{
-			UUID userId = redisService.verify(refreshRequest.refreshToken());
-			return ResponseEntity.ok(new RefreshResponse(jwtService.issueAccessToken(userId),
-						refreshTokenService.generateRefreshToken(refreshTokenService.extractSessionId(refreshRequest.refreshToken()))));
+		try {
+			String oldToken = refreshRequest.refreshToken();
+			UUID userId = redisService.verify(oldToken);
+			String sessionId = refreshTokenService.extractSessionId(oldToken);
+			String newRefreshToken = refreshTokenService.generateRefreshToken(sessionId);
+			String accessToken = jwtService.issueAccessToken(userId);
+			redisService.revoke(oldToken);
+			redisService.set(userId.toString(), newRefreshToken);
+			return ResponseEntity.ok(new RefreshResponse(accessToken, newRefreshToken));
 		} catch (InvalidRefreshTokenException e) {
 			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 		}
@@ -61,5 +68,11 @@ public class AuthController {
 		this.redisService.set(userID.toString(), refreshToken);
 
 		return ResponseEntity.ok(new LoginResponse(accessToken, refreshToken, "Bearer"));
+	}
+
+	@PostMapping("/logout")
+	public ResponseEntity<Void> logout(@AuthenticationPrincipal Jwt jwt) {
+		redisService.revokeAll(UUID.fromString(jwt.getSubject()));
+		return ResponseEntity.noContent().build();
 	}
 }
