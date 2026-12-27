@@ -114,4 +114,13 @@ public class RedisService {
 		}
 		redisTemplate.delete(key);
 	}
+
+	public boolean isSessionActive(String userId, String sessionId){
+		Set<String> digests = redisTemplate.opsForSet().members(sessionId);
+		if (digests == null || digests.isEmpty()){
+			return false;
+		}
+		var userIds = redisTemplate.opsForValue().multiGet(digests);
+		return userIds != null && userIds.contains(userId.toString());
+	}
 }
