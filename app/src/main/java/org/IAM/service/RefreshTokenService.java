@@ -9,7 +9,7 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 import org.IAM.config.RefreshTokenProperties;
-import org.hibernate.id.uuid.UuidVersion7Strategy;
+import org.IAM.exceptions.InvalidRefreshTokenException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -29,8 +29,16 @@ public class RefreshTokenService {
 	}
 
 	public String extractSessionId(String refreshToken) {
-		String encodedSessionId = refreshToken.substring(0, refreshToken.indexOf('.'));
-		return new String(Base64.getUrlDecoder().decode(encodedSessionId), StandardCharsets.UTF_8);
+		int separator = refreshToken.indexOf('.');
+		if (separator <= 0 || separator == refreshToken.length() - 1) {
+			throw new InvalidRefreshTokenException("Invalid token");
+		}
+		try {
+			byte[] decoded = Base64.getUrlDecoder().decode(refreshToken.substring(0, separator));
+			return UUID.fromString(new String(decoded, StandardCharsets.UTF_8)).toString();
+		} catch (IllegalArgumentException ex) {
+			throw new InvalidRefreshTokenException("Invalid token");
+		}
 	}
 
 	public String hashRefreshToken(String refreshToken) {

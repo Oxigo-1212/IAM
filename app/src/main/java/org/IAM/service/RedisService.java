@@ -28,8 +28,13 @@ public class RedisService {
 	}
 
 	public UUID verifyUser(String refreshToken) throws InvalidRefreshTokenException {
-		String userId = redisTemplate.opsForValue().get(refreshTokenService.hashRefreshToken(refreshToken));
-		if(userId == null) {
+		String digest = refreshTokenService.hashRefreshToken(refreshToken);
+		String userId = redisTemplate.opsForValue().get(digest);
+		if (userId == null) {
+			String sessionId = refreshTokenService.extractSessionId(refreshToken);
+			if (Boolean.TRUE.equals(redisTemplate.opsForSet().isMember(sessionId, digest))) {
+				revokeSession(sessionId);
+			}
 			throw new InvalidRefreshTokenException("Invalid token");
 		}
 		return UUID.fromString(userId);
