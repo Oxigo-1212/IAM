@@ -11,11 +11,7 @@ import org.IAM.repositories.User;
 import org.IAM.repositories.UserProfile;
 import org.IAM.repositories.UserProfileRepository;
 import org.IAM.repositories.UserRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.MailException;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,7 +21,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class UserService {
-	private static final Logger log = LoggerFactory.getLogger(UserService.class);
 	private final SecureRandom random = new SecureRandom();
 	private final RedisService redisService;
 	private final EmailService emailService;
@@ -42,27 +37,29 @@ public class UserService {
 		this.emailService = emailService;
 	}
 
-	@Async
 	public void forgotPassword(String email) {
 		User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT)).orElse(null);
-		if (user == null || !Boolean.TRUE.equals(user.getIsActive())) {
-			return;
-		}
-		if (!redisService.allowResetRequest(user.getUserID())) {
+		if (user == null) {
 			return;
 		}
 
 		String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
-		redisService.saveResetCode(user.getUserID(), passwordEncoder.encode(code));
-		try {
-			emailService.send(user.getEmail(), "Your password reset code",
-				"Your code is " + code + ". It expires in 10 minutes.\n\n"
-				+ "If you didn't request a password reset, ignore this email.");
-		} catch (MailException ex) {
-			log.error("Password reset email delivery failed ({})", ex.getClass().getSimpleName());
-		}
+		redisService.saveResetCode(user.getUserID(), code);
+		emailService.send(user.getEmail(), "Your password reset code",
+			"Your code is " + code + ". It expires in 10 minutes.");
 	}
-	
+
+	public void resetPassword(String email, String code, String newPassword) {
+		User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT))
+			.orElseThrow(() -> new BadCredentialsException("Invalid or expired code"));
+		if (!redisService.verifyAndConsumeResetCode(user.getUserID(), code)) {
+			throw new BadCredentialsException("Invalid or expired code");
+		}
+
+		updatePassword(user, newPassword);
+		redisService.revokeAll(user.getUserID());
+	}
+
 	@Transactional
 	public void register(RegisterRequest registerRequest){
 		String email = registerRequest.email().trim().toLowerCase(Locale.ENGLISH);
@@ -83,14 +80,14 @@ public class UserService {
 		if(!passwordEncoder.matches(oldPassword, user.getPassword())) {
 			throw new BadCredentialsException("Invalid credential");
 		}
-		user.setPassword(this.passwordEncoder.encode(newPassword));
+		updatePassword(user, newPassword);
+	}
+
+	private void updatePassword(User user, String newPassword) {
+		user.setPassword(passwordEncoder.encode(newPassword));
 		this.userRepository.save(user);
 	}
 
-	private UserProfile findProfile(UUID userId) {
-		return userProfileRepository.findById(userId)
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User profile not found"));
-	}
 
 	@Transactional
 	public void updateProfile(UUID userId, UpdateProfileRequest request) {
@@ -110,6 +107,11 @@ public class UserService {
 		if (request.avatarUrl() != null) {
 			profile.setAvatarUrl(blankToNull(request.avatarUrl()));
 		}
+	}
+
+	private UserProfile findProfile(UUID userId) {
+		return userProfileRepository.findById(userId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User profile not found"));
 	}
 
 	private static String blankToNull(String value) {

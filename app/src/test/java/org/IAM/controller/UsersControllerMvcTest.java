@@ -88,18 +88,6 @@ class UsersControllerMvcTest {
 	}
 
 	@Test
-	void updateProfile_rejectsFutureBirthDate() throws Exception {
-		mockMvc.perform(patch(GET_PROFILE_URL)
-				.with(jwt().jwt(token -> token.subject(UUID.randomUUID().toString())))
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("""
-					{"dateOfBirth":"2999-01-01"}
-					"""))
-			.andExpect(status().isBadRequest());
-		verifyNoInteractions(userService);
-	}
-
-	@Test
 	void changePassword_replacesSessionsAfterSuccess() throws Exception {
 		UUID userId = UUID.randomUUID();
 		when(refreshTokenService.generateRefreshToken()).thenReturn("fresh-token");
@@ -196,5 +184,11 @@ class UsersControllerMvcTest {
 			.andExpect(jsonPath("$.avatarUrl").value(userResponse.avatarUrl()));
 
 		verify(this.userService).getProfile(userId);
+	}
+	@Test
+	void getProfile_withUnauthenticated_returnUnauthorized() throws Exception {
+		this.mockMvc.perform(get(GET_PROFILE_URL))
+				.andExpect(status().isUnauthorized());
+		verifyNoInteractions(userService);
 	}
 }

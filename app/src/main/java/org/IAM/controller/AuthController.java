@@ -7,6 +7,7 @@ import org.IAM.dto.LoginRequest;
 import org.IAM.dto.LoginResponse;
 import org.IAM.dto.RefreshRequest;
 import org.IAM.dto.RefreshResponse;
+import org.IAM.dto.ResetPasswordRequest;
 import org.IAM.exceptions.InvalidRefreshTokenException;
 import org.IAM.service.AuthService;
 import org.IAM.service.JwtService;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.Valid;
 
@@ -33,7 +35,6 @@ public class AuthController {
 	private final JwtService jwtService;
 	private final RefreshTokenService refreshTokenService;
 	private final RedisService redisService;
-
 	private final UserService userService;
 
 	public AuthController(AuthService authService, JwtService jwtService, RefreshTokenService refreshTokenService,
@@ -51,11 +52,21 @@ public class AuthController {
 		return ResponseEntity.accepted().build();
 	}
 
+	@PostMapping("/reset-password")
+	public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+		try {			
+			userService.resetPassword(request.email(), request.code(), request.newPassword());
+			return ResponseEntity.noContent().build();
+		} catch (BadCredentialsException ex) {
+			return ResponseEntity.badRequest().build();
+		}
+	}
+
 	@PostMapping("/refresh")
 	public ResponseEntity<RefreshResponse> refresh(@RequestBody @Valid RefreshRequest refreshRequest) {
 		try {
 			String oldToken = refreshRequest.refreshToken();
-			UUID userId = redisService.verify(oldToken);
+			UUID userId = redisService.verifyUser(oldToken);
 			String sessionId = refreshTokenService.extractSessionId(oldToken);
 			String newRefreshToken = refreshTokenService.generateRefreshToken(sessionId);
 			String accessToken = jwtService.issueAccessToken(userId);
