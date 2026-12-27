@@ -24,11 +24,12 @@ public class JwtService {
 		this.properties = properties;
 	}
 
-	public String issueAccessToken(UUID userId) {
+	public String issueAccessToken(UUID userId, String sessionId) {
 		Instant issuedAt = Instant.now();
 		JwtClaimsSet claims = JwtClaimsSet.builder()
 			.issuer(properties.issuer())
 			.subject(userId.toString())
+			.claim("sid", sessionId)
 			.issuedAt(issuedAt) // For development only
 			.expiresAt(issuedAt.plus(properties.accessTokenTtl()))
 			.build();

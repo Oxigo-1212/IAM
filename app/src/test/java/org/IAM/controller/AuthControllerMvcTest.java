@@ -12,6 +12,7 @@ import org.IAM.service.JwtService;
 import org.IAM.service.RedisService;
 import org.IAM.service.RefreshTokenService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -21,6 +22,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -135,8 +138,8 @@ class AuthControllerMvcTest {
 		UUID userId = UUID.randomUUID();
 		LoginRequest expectedRequest = new LoginRequest("alice@example.com", "Password123!");
 		when(this.authService.login(expectedRequest)).thenReturn(userId);
-		when(this.jwtService.issueAccessToken(userId)).thenReturn("mock-jwt-token");
-		when(this.refreshTokenService.generateRefreshToken()).thenReturn("mock-refresh-token");
+		when(this.jwtService.issueAccessToken(eq(userId), anyString())).thenReturn("mock-jwt-token");
+		when(this.refreshTokenService.generateRefreshToken(anyString())).thenReturn("mock-refresh-token");
 
 		String body = """
 				{
@@ -153,6 +156,10 @@ class AuthControllerMvcTest {
 			.andExpect(jsonPath("$.refreshToken").value("mock-refresh-token"))
 			.andExpect(jsonPath("$.tokenType").value("Bearer"));
 
+		ArgumentCaptor<String> sessionIdCaptor = ArgumentCaptor.forClass(String.class);
+		verify(refreshTokenService).generateRefreshToken(sessionIdCaptor.capture());
+		String sessionId = sessionIdCaptor.getValue();
+		verify(jwtService).issueAccessToken(userId, sessionId);
 		verify(this.redisService).set(userId.toString(), "mock-refresh-token");
 	}
 
@@ -180,10 +187,11 @@ class AuthControllerMvcTest {
 	@Test
 	void refresh_whenValidRefreshToken_returnsRotatedTokens() throws Exception {
 		UUID userId = UUID.randomUUID();
+		String sessionId = UUID.randomUUID().toString();
 		when(this.redisService.verifyUser("valid-token")).thenReturn(userId);
-		when(refreshTokenService.extractSessionId("valid-token")).thenReturn("session");
-		when(refreshTokenService.generateRefreshToken("session")).thenReturn("new-token");
-		when(this.jwtService.issueAccessToken(userId)).thenReturn("new-jwt");
+		when(refreshTokenService.extractSessionId("valid-token")).thenReturn(sessionId);
+		when(refreshTokenService.generateRefreshToken(sessionId)).thenReturn("new-token");
+		when(this.jwtService.issueAccessToken(userId, sessionId)).thenReturn("new-jwt");
 
 		String body = """
 				{

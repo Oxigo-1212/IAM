@@ -20,16 +20,6 @@ public class RefreshTokenService {
 		this.secureRandom = new SecureRandom();
 	}
 
-	// For login session
-	public String generateRefreshToken() {
-		UUID sessionId = UUID.randomUUID();
-		String encodedSessionId = Base64.getUrlEncoder().withoutPadding().encodeToString(sessionId.toString().getBytes(StandardCharsets.UTF_8));
-		byte[] bytes = new byte[32];
-		secureRandom.nextBytes(bytes);
-		String encodedRandomBytes = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-		return encodedSessionId + "." + encodedRandomBytes;
-	}
-	// For refresh token
 	public String generateRefreshToken(String sessionId) {
 		String encodedSessionId = Base64.getUrlEncoder().withoutPadding().encodeToString(sessionId.getBytes(StandardCharsets.UTF_8));
 		byte[] bytes = new byte[32];

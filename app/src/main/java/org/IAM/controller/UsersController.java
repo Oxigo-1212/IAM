@@ -75,8 +75,9 @@ public class UsersController {
 			this.userService.changePassword(userId,
 					changePasswordRequest.newPassword(), changePasswordRequest.oldPassword());
 			redisService.revokeAll(userId);
-			String refreshToken = this.refreshTokenService.generateRefreshToken();
-			String accessToken = jwtService.issueAccessToken(userId);
+			String sessionId = UUID.randomUUID().toString();
+			String refreshToken = this.refreshTokenService.generateRefreshToken(sessionId);
+			String accessToken = jwtService.issueAccessToken(userId, sessionId);
 			redisService.set(userId.toString(), refreshToken);
 			return ResponseEntity.accepted().body(new ChangePasswordResponse(accessToken, refreshToken));
 		} catch (UsernameNotFoundException  | BadCredentialsException ex) {

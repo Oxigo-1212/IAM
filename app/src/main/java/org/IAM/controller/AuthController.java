@@ -69,7 +69,7 @@ public class AuthController {
 			UUID userId = redisService.verifyUser(oldToken);
 			String sessionId = refreshTokenService.extractSessionId(oldToken);
 			String newRefreshToken = refreshTokenService.generateRefreshToken(sessionId);
-			String accessToken = jwtService.issueAccessToken(userId);
+			String accessToken = jwtService.issueAccessToken(userId, sessionId);
 			redisService.revoke(oldToken);
 			redisService.set(userId.toString(), newRefreshToken);
 			return ResponseEntity.ok(new RefreshResponse(accessToken, newRefreshToken));
@@ -86,8 +86,9 @@ public class AuthController {
 		} catch (BadCredentialsException | AccountStatusException ex) {
 			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 		}
-		String accessToken = jwtService.issueAccessToken(userID);
-		String refreshToken = refreshTokenService.generateRefreshToken();
+		String sessionId = UUID.randomUUID().toString();
+		String accessToken = jwtService.issueAccessToken(userID, sessionId);
+		String refreshToken = refreshTokenService.generateRefreshToken(sessionId);
 		this.redisService.set(userID.toString(), refreshToken);
 
 		return ResponseEntity.ok(new LoginResponse(accessToken, refreshToken, "Bearer"));

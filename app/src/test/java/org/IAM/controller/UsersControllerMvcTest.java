@@ -1,5 +1,7 @@
 package org.IAM.controller;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
@@ -26,6 +28,7 @@ import org.IAM.service.RedisService;
 import org.IAM.service.RefreshTokenService;
 import org.IAM.service.UserService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -90,8 +93,8 @@ class UsersControllerMvcTest {
 	@Test
 	void changePassword_replacesSessionsAfterSuccess() throws Exception {
 		UUID userId = UUID.randomUUID();
-		when(refreshTokenService.generateRefreshToken()).thenReturn("fresh-token");
-		when(jwtService.issueAccessToken(userId)).thenReturn("fresh-jwt");
+		when(refreshTokenService.generateRefreshToken(anyString())).thenReturn("fresh-token");
+		when(jwtService.issueAccessToken(eq(userId), anyString())).thenReturn("fresh-jwt");
 
 		mockMvc.perform(post(CHANGE_PASSWORD_URL)
 				.with(jwt().jwt(token -> token.subject(userId.toString())))
@@ -100,6 +103,10 @@ class UsersControllerMvcTest {
 			.andExpect(jsonPath("$.accessToken").value("fresh-jwt"))
 			.andExpect(jsonPath("$.refreshToken").value("fresh-token"));
 
+		ArgumentCaptor<String> sessionIdCaptor = ArgumentCaptor.forClass(String.class);
+		verify(refreshTokenService).generateRefreshToken(sessionIdCaptor.capture());
+		String sessionId = sessionIdCaptor.getValue();
+		verify(jwtService).issueAccessToken(userId, sessionId);
 		var order = inOrder(userService, redisService);
 		order.verify(userService).changePassword(userId, "Another123!", "Password123!");
 		order.verify(redisService).revokeAll(userId);
