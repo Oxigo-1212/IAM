@@ -39,7 +39,7 @@ public class UserService {
 
 	public void forgotPassword(String email) {
 		User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT)).orElse(null);
-		if (user == null) {
+		if (user == null || !redisService.allowResetRequest(user.getUserID())) {
 			return;
 		}
 

@@ -42,6 +42,11 @@ public class RedisService {
 		redisTemplate.expire(key, refreshTokenProperties.ttl());
 	}
 
+	public boolean allowResetRequest(UUID userId) {
+		return Boolean.TRUE.equals(redisTemplate.opsForValue()
+			.setIfAbsent("reset:cooldown:" + userId, "1", Duration.ofMinutes(1)));
+	}
+
 	public void saveResetCode(UUID userId, String code) {
 		redisTemplate.opsForValue().set("reset:code:" + userId, passwordEncoder.encode(code), PASSWORD_RESET_CODE_TTL);
 		redisTemplate.delete("reset:attempts:" + userId);
