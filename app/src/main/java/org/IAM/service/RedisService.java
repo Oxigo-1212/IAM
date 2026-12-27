@@ -35,11 +35,14 @@ public class RedisService {
 		return UUID.fromString(userId);
 	}
 
-	public void set(String key, String refreshToken) {
+	public void set(String userId, String refreshToken) {
+		String sessionId = refreshTokenService.extractSessionId(refreshToken);
 		String digest = refreshTokenService.hashRefreshToken(refreshToken);
-		redisTemplate.opsForValue().set(digest, key, refreshTokenProperties.ttl());
-		redisTemplate.opsForSet().add(key, digest);
-		redisTemplate.expire(key, refreshTokenProperties.ttl());
+		redisTemplate.opsForValue().set(digest, userId, refreshTokenProperties.ttl());
+		redisTemplate.opsForSet().add(userId, sessionId);
+		redisTemplate.expire(userId, refreshTokenProperties.ttl());
+		redisTemplate.opsForSet().add(sessionId, digest);
+		redisTemplate.expire(sessionId, refreshTokenProperties.ttl());
 	}
 
 	public boolean allowResetRequest(UUID userId) {
@@ -78,18 +81,36 @@ public class RedisService {
 	public void revoke(String refreshToken) {
 		String digest = refreshTokenService.hashRefreshToken(refreshToken);
 		// Only one concurrent refresh can claim this token.
-		String userId = redisTemplate.opsForValue().getAndDelete(digest);
-		if (userId == null) {
+		if (redisTemplate.opsForValue().getAndDelete(digest) == null) {
 			throw new InvalidRefreshTokenException("Invalid token");
 		}
-		redisTemplate.opsForSet().remove(userId, digest);
+	}
+
+	public void revokeSession(String sessionId) {
+		Set<String> digests = redisTemplate.opsForSet().members(sessionId);
+		if (digests == null || digests.isEmpty()) {
+			return;
+		}
+
+		// Only active digests still map to the session owner.
+		var userIds = redisTemplate.opsForValue().multiGet(digests);
+		redisTemplate.delete(digests);
+		redisTemplate.delete(sessionId);
+		if (userIds != null) {
+			for (String userId : userIds) {
+				if (userId != null) {
+					redisTemplate.opsForSet().remove(userId, sessionId);
+					break;
+				}
+			}
+		}
 	}
 
 	public void revokeAll(UUID userId) {
 		String key = userId.toString();
-		Set<String> hashes = redisTemplate.opsForSet().members(key);
-		if (hashes != null && !hashes.isEmpty()) {
-			redisTemplate.delete(hashes);
+		Set<String> sessionIds = redisTemplate.opsForSet().members(key);
+		if (sessionIds != null) {
+			sessionIds.forEach(this::revokeSession);
 		}
 		redisTemplate.delete(key);
 	}
