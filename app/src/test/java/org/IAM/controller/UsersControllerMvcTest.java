@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt; 
@@ -128,7 +129,7 @@ class UsersControllerMvcTest {
 	}
 
 	@Test
-	void register_withValidInput_returnsCreated() throws Exception {
+	void register_withValidInput_returnsAccepted() throws Exception {
 		RegisterRequest registerRequest = new RegisterRequest("alice@example.com", "Password123!");
 		String body = """
 				{
@@ -140,8 +141,8 @@ class UsersControllerMvcTest {
 		this.mockMvc.perform(post(REGISTER_URL)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.status").value(true));
+			.andExpect(status().isAccepted())
+			.andExpect(content().string(""));
 
 		verify(this.userService).register(registerRequest);
 	}
@@ -161,7 +162,7 @@ class UsersControllerMvcTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body))
 			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.status").value(false));
+			.andExpect(content().string(""));
 		verify(userService).register(registerRequest);
 	}
 

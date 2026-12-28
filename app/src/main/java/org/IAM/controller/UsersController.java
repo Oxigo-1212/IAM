@@ -5,7 +5,6 @@ import java.util.UUID;
 import org.IAM.dto.ChangePasswordRequest;
 import org.IAM.dto.ChangePasswordResponse;
 import org.IAM.dto.RegisterRequest;
-import org.IAM.dto.RegisterResponse;
 import org.IAM.dto.UpdateProfileRequest;
 import org.IAM.dto.UserProfileResponse;
 import org.IAM.service.JwtService;
@@ -45,13 +44,13 @@ public class UsersController {
 		this.jwtService = jwtService;
 	}
 
-	@PostMapping("/register") 
-	public ResponseEntity<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {
-		try { 
-      userService.register(request);
-			return ResponseEntity.status(HttpStatus.CREATED).body(new RegisterResponse(true));
+	@PostMapping("/register")
+	public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request) {
+		try {
+			userService.register(request);
+			return ResponseEntity.accepted().build();
 		} catch (ResponseStatusException e) {
-			return ResponseEntity.status(HttpStatus.CONFLICT).body(new RegisterResponse(false));
+			return ResponseEntity.status(e.getStatusCode()).build();
 		}
 	}
 
