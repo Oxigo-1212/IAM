@@ -51,8 +51,12 @@ public class RedisService {
 	}
 
 	public boolean allowResetRequest(UUID userId) {
-		return Boolean.TRUE.equals(redisTemplate.opsForValue()
-			.setIfAbsent("reset:cooldown:" + userId, "1", Duration.ofMinutes(1)));
+		var values = redisTemplate.opsForValue();
+		String attempts = values.get("reset:attempts:" + userId);
+		if (attempts != null && Long.parseLong(attempts) >= MAX_PASSWORD_RESET_VERIFICATION_ATTEMPTS) {
+			return false;
+		}
+		return Boolean.TRUE.equals(values.setIfAbsent("reset:cooldown:" + userId, "1", Duration.ofMinutes(1)));
 	}
 
 	public void saveResetCode(UUID userId, String code) {
@@ -80,7 +84,11 @@ public class RedisService {
 		}
 
 		// Only the first request that consumes the verified hash can reset the password.
-		return hashCode.equals(values.getAndDelete(codeKey));
+		if (!hashCode.equals(values.getAndDelete(codeKey))) {
+			return false;
+		}
+		redisTemplate.delete(attemptsKey);
+		return true;
 	}
 
 	public void revoke(String refreshToken) {

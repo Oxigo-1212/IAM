@@ -103,6 +103,18 @@ class RedisServiceTest {
 	}
 
 	@Test
+	void allowResetRequest_blocksResendsUntilExhaustedAttemptsExpire() {
+		when(redis.opsForValue()).thenReturn(values);
+		when(values.get(attemptsKey)).thenReturn("5", "6", null);
+		when(values.setIfAbsent("reset:cooldown:" + id, "1", Duration.ofMinutes(1))).thenReturn(true);
+
+		assertFalse(service.allowResetRequest(id));
+		assertFalse(service.allowResetRequest(id));
+		assertTrue(service.allowResetRequest(id));
+		verify(values).setIfAbsent("reset:cooldown:" + id, "1", Duration.ofMinutes(1));
+	}
+
+	@Test
 	void saveResetCode_storesOnlyHashAndClearsAttempts() {
 		when(redis.opsForValue()).thenReturn(values);
 		when(encoder.encode("012345")).thenReturn("hash");
@@ -137,6 +149,7 @@ class RedisServiceTest {
 		assertTrue(service.verifyAndConsumeResetCode(id, "012345"));
 
 		verify(values).getAndDelete(codeKey);
+		verify(redis).delete(attemptsKey);
 		verify(redis).expire(attemptsKey, Duration.ofMinutes(10));
 	}
 
