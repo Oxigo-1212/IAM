@@ -152,7 +152,7 @@ class AuthControllerMvcTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.accesstoken").value("mock-jwt-token"))
+			.andExpect(jsonPath("$.accessToken").value("mock-jwt-token"))
 			.andExpect(jsonPath("$.refreshToken").value("mock-refresh-token"))
 			.andExpect(jsonPath("$.tokenType").value("Bearer"));
 
