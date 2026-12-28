@@ -12,6 +12,15 @@ import org.junit.jupiter.api.Test;
 
 class ConcurrencyIntegrationTest extends IntegrationTest {
 	@Test
+	void onlyOneRequestCanRotateTheSameRefreshToken() throws Exception {
+		register(email);
+		var session = login(email, PASSWORD);
+		var body = Map.of("refreshToken", session.refreshToken());
+		assertThat(race("/auth/refresh", body, body)).containsExactlyInAnyOrder(200, 401);
+		refresh(session, 401);
+	}
+
+	@Test
 	void simultaneousRequestsAtTheLimitCannotSendAnotherEmail() throws Exception {
 		register(email);
 		var body = Map.of("email", email);
