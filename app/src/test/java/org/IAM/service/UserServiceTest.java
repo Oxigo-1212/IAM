@@ -3,13 +3,16 @@ package org.IAM.service;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.IAM.config.PasswordResetProperties;
 import org.IAM.dto.RegisterRequest;
 import org.IAM.dto.UpdateProfileRequest;
 import org.IAM.dto.UserProfileResponse;
+import org.IAM.exceptions.TooManyPasswordAttemptsException;
 import org.IAM.repositories.User;
 import org.IAM.repositories.UserProfile;
 import org.IAM.repositories.UserProfileRepository;
@@ -50,34 +53,38 @@ public class UserServiceTest {
 	@Mock
 	private EmailService emailService;
 
+	@Mock
+	private PasswordResetProperties reset;
+
 	@InjectMocks
 	private UserService userService;
 
 	// POST /api/v1/auth/forgot-password
 	@Test
 	void forgotPassword_emailsSameSixDigitCodeAsStored() {
+		when(reset.codeTtl()).thenReturn(Duration.ofMinutes(7));
 		givenRegisteredUser();
-		when(redisService.allowResetRequest(userId)).thenReturn(true);
 
 		userService.forgotPassword(INPUT_EMAIL);
 
 		var code = ArgumentCaptor.forClass(String.class);
 		verify(redisService).saveResetCode(eq(userId), code.capture());
 		assertTrue(code.getValue().matches("[0-9]{6}"));
-		verify(emailService).send(eq(EMAIL), anyString(), contains(code.getValue()));
+		verify(emailService).send(eq(EMAIL), anyString(), eq("Your code is " + code.getValue() + ". It expires in 7 minutes."));
 	}
 
 	@Test
-	void forgotPassword_unknownEmailDoesNothing() {
+	void forgotPassword_unknownEmailCountsTowardLimitWithoutSendingMail() {
 		userService.forgotPassword(EMAIL);
-		verifyNoInteractions(redisService, emailService);
+		verify(redisService).checkPasswordResetRequestLimit(EMAIL);
+		verifyNoInteractions(emailService);
 	}
 
 	@Test
 	void forgotPassword_duringCooldownDoesNotReplaceCode() {
-		givenRegisteredUser();
-		when(redisService.allowResetRequest(userId)).thenReturn(false);
-		userService.forgotPassword(EMAIL);
+		doThrow(new TooManyPasswordAttemptsException()).when(redisService).checkPasswordResetRequestLimit(EMAIL);
+		assertThrows(TooManyPasswordAttemptsException.class, () -> userService.forgotPassword(INPUT_EMAIL));
+		verifyNoInteractions(userRepository);
 		verify(redisService, never()).saveResetCode(any(), any());
 		verifyNoInteractions(emailService);
 	}

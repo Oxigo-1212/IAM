@@ -9,6 +9,7 @@ import org.IAM.dto.RefreshRequest;
 import org.IAM.dto.RefreshResponse;
 import org.IAM.dto.ResetPasswordRequest;
 import org.IAM.exceptions.InvalidRefreshTokenException;
+import org.IAM.exceptions.TooManyPasswordAttemptsException;
 import org.IAM.service.AuthService;
 import org.IAM.service.JwtService;
 import org.IAM.service.RedisService;
@@ -20,6 +21,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,6 +48,11 @@ public class AuthController {
 		this.userService = userService;
 	}
 
+	@ExceptionHandler(TooManyPasswordAttemptsException.class)
+	public ResponseEntity<Void> tooManyPasswordAttempts() {
+		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
+	}
+
 	@PostMapping("/forgot-password")
 	public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
 		userService.forgotPassword(request.email());
@@ -54,7 +61,7 @@ public class AuthController {
 
 	@PostMapping("/reset-password")
 	public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-		try {			
+		try {
 			userService.resetPassword(request.email(), request.code(), request.newPassword());
 			return ResponseEntity.noContent().build();
 		} catch (BadCredentialsException ex) {

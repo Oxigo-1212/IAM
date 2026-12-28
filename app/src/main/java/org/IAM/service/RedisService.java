@@ -1,26 +1,34 @@
 package org.IAM.service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
 
+import org.IAM.config.PasswordResetProperties;
 import org.IAM.config.RefreshTokenProperties;
 import org.IAM.exceptions.InvalidRefreshTokenException;
+import org.IAM.exceptions.TooManyPasswordAttemptsException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.google.common.hash.Hashing;
+
 @Service
 public class RedisService {
-	private static final Duration PASSWORD_RESET_CODE_TTL = Duration.ofMinutes(10);
-	private static final int MAX_PASSWORD_RESET_VERIFICATION_ATTEMPTS = 5;
+	private static final String RESET_CODE = "reset:code:";
+	private static final String RESET_ATTEMPTS = "reset:attempts:";
+
+	private final PasswordResetProperties passwordResetProperties;
 	private final PasswordEncoder passwordEncoder;
 	private final StringRedisTemplate redisTemplate;
 	private final RefreshTokenProperties refreshTokenProperties;
 	private final RefreshTokenService refreshTokenService;
 
 	public RedisService(StringRedisTemplate redisTemplate, RefreshTokenProperties refreshTokenProperties,
-			RefreshTokenService refreshTokenService, PasswordEncoder passwordEncoder) {
+			RefreshTokenService refreshTokenService, PasswordEncoder passwordEncoder, PasswordResetProperties passwordResetProperties) {
+		this.passwordResetProperties = passwordResetProperties;
 		this.passwordEncoder = passwordEncoder;
 		this.redisTemplate = redisTemplate;
 		this.refreshTokenProperties = refreshTokenProperties;
@@ -50,41 +58,65 @@ public class RedisService {
 		redisTemplate.expire(sessionId, refreshTokenProperties.ttl());
 	}
 
-	public boolean allowResetRequest(UUID userId) {
-		var values = redisTemplate.opsForValue();
-		String attempts = values.get("reset:attempts:" + userId);
-		if (attempts != null && Long.parseLong(attempts) >= MAX_PASSWORD_RESET_VERIFICATION_ATTEMPTS) {
-			return false;
+	public void checkPasswordResetRequestLimit(String normalizedEmail) {
+		String emailHash = Hashing.sha256().hashString(normalizedEmail, StandardCharsets.UTF_8).toString();
+		String cooldown = "reset:request-cooldown:" + emailHash;
+		String requests = "reset:request-count:" + emailHash;
+		if (Boolean.TRUE.equals(redisTemplate.hasKey(cooldown))) {
+			throw new TooManyPasswordAttemptsException();
 		}
-		return Boolean.TRUE.equals(values.setIfAbsent("reset:cooldown:" + userId, "1", Duration.ofMinutes(1)));
+		if (countResetAttempt(requests, passwordResetProperties.requestCooldown()) > passwordResetProperties.requestLimit()) {
+			startCooldown(requests, cooldown, passwordResetProperties.requestCooldown());
+		}
+	}
+
+	private void startCooldown(String counter, String cooldown, Duration duration) {
+		redisTemplate.opsForValue().setIfAbsent(cooldown, "1", duration);
+		redisTemplate.delete(counter);
+		throw new TooManyPasswordAttemptsException();
+	}
+
+	private long countResetAttempt(String key, Duration window) {
+		Long count = redisTemplate.opsForValue().increment(key);
+		if (count == null) {
+			throw new TooManyPasswordAttemptsException();
+		}
+		if (count == 1) {
+			redisTemplate.expire(key, window);
+		}
+		return count;
 	}
 
 	public void saveResetCode(UUID userId, String code) {
-		redisTemplate.opsForValue().set("reset:code:" + userId, passwordEncoder.encode(code), PASSWORD_RESET_CODE_TTL);
-		redisTemplate.delete("reset:attempts:" + userId);
+		redisTemplate.opsForValue().set(RESET_CODE + userId, passwordEncoder.encode(code), passwordResetProperties.codeTtl());
 	}
 
 	public boolean verifyAndConsumeResetCode(UUID userId, String code) {
-		String codeKey = "reset:code:" + userId;
-		String attemptsKey = "reset:attempts:" + userId;
-		var values = redisTemplate.opsForValue();
-		String hashCode = values.get(codeKey);
-		if (hashCode == null) { return false;
+		String cooldown = "reset:verification-cooldown:" + userId;
+		if (Boolean.TRUE.equals(redisTemplate.hasKey(cooldown))) {
+			throw new TooManyPasswordAttemptsException();
 		}
-
-		Long attempts = values.increment(attemptsKey);
-		if (attempts == null || attempts > MAX_PASSWORD_RESET_VERIFICATION_ATTEMPTS) {
+		String codeKey = RESET_CODE + userId;
+		String attemptsKey = RESET_ATTEMPTS + userId;
+		var values = redisTemplate.opsForValue();
+		String codeHash = values.get(codeKey);
+		if (codeHash == null) {
 			return false;
 		}
-		if (attempts == 1) {
-			redisTemplate.expire(attemptsKey, PASSWORD_RESET_CODE_TTL);
+
+		long attempt = countResetAttempt(attemptsKey, passwordResetProperties.codeTtl());
+		if (attempt > passwordResetProperties.verificationLimit()) {
+			throw new TooManyPasswordAttemptsException();
 		}
-		if (!passwordEncoder.matches(code, hashCode)) {
+		if (!passwordEncoder.matches(code, codeHash)) {
+			if (attempt == passwordResetProperties.verificationLimit()) {
+				startCooldown(attemptsKey, cooldown, passwordResetProperties.verificationCooldown());
+			}
 			return false;
 		}
 
 		// Only the first request that consumes the verified hash can reset the password.
-		if (!hashCode.equals(values.getAndDelete(codeKey))) {
+		if (!codeHash.equals(values.getAndDelete(codeKey))) {
 			return false;
 		}
 		redisTemplate.delete(attemptsKey);

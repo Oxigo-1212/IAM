@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.util.Locale;
 import java.util.UUID;
 
+import org.IAM.config.PasswordResetProperties;
 import org.IAM.dto.RegisterRequest;
 import org.IAM.dto.UpdateProfileRequest;
 import org.IAM.dto.UserProfileResponse;
@@ -24,12 +25,15 @@ public class UserService {
 	private final SecureRandom random = new SecureRandom();
 	private final RedisService redisService;
 	private final EmailService emailService;
+	private final PasswordResetProperties reset;
 	private final UserRepository userRepository;
 	private final UserProfileRepository userProfileRepository;
 	private final PasswordEncoder passwordEncoder;
 
 	public UserService(UserRepository userRepository, UserProfileRepository userProfileRepository,
-			PasswordEncoder passwordEncoder, RedisService redisService, EmailService emailService) {
+			PasswordEncoder passwordEncoder, RedisService redisService, EmailService emailService,
+			PasswordResetProperties reset) {
+		this.reset = reset;
 		this.userRepository = userRepository;
 		this.userProfileRepository = userProfileRepository;
 		this.passwordEncoder = passwordEncoder;
@@ -38,15 +42,19 @@ public class UserService {
 	}
 
 	public void forgotPassword(String email) {
-		User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT)).orElse(null);
-		if (user == null || !redisService.allowResetRequest(user.getUserID())) {
+		String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+		redisService.checkPasswordResetRequestLimit(normalizedEmail);
+		User user = userRepository.findByEmail(normalizedEmail).orElse(null);
+		if (user == null) {
 			return;
 		}
 
 		String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
 		redisService.saveResetCode(user.getUserID(), code);
+		long seconds = reset.codeTtl().toSeconds();
+		String lifetime = seconds % 60 == 0 ? seconds / 60 + " minutes" : seconds + " seconds";
 		emailService.send(user.getEmail(), "Your password reset code",
-			"Your code is " + code + ". It expires in 10 minutes.");
+			"Your code is " + code + ". It expires in " + lifetime + ".");
 	}
 
 	public void resetPassword(String email, String code, String newPassword) {

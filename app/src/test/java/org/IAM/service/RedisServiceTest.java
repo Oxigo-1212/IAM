@@ -9,11 +9,13 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import org.IAM.config.PasswordResetProperties;
 import org.IAM.config.RefreshTokenProperties;
 import org.IAM.exceptions.InvalidRefreshTokenException;
+import org.IAM.exceptions.TooManyPasswordAttemptsException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.api.BeforeEach;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.SetOperations;
@@ -34,7 +36,14 @@ class RedisServiceTest {
 	@Mock RefreshTokenProperties properties;
 	@Mock RefreshTokenService tokens;
 	@Mock PasswordEncoder encoder;
-	@InjectMocks RedisService service;
+	private final PasswordResetProperties reset = new PasswordResetProperties(
+		5, Duration.ofMinutes(1), 5, Duration.ofMinutes(2), Duration.ofMinutes(10));
+	private RedisService service;
+
+	@BeforeEach
+	void setUp() {
+		service = new RedisService(redis, properties, tokens, encoder, reset);
+	}
 
 	// POST /api/v1/auth/refresh
 	@Test
@@ -95,34 +104,31 @@ class RedisServiceTest {
 
 	// POST /api/v1/auth/forgot-password
 	@Test
-	void allowResetRequest_enforcesOneMinuteCooldown() {
+	void exceedingRequestLimitClearsOnlyRequestCounterAndStartsCooldown() {
 		when(redis.opsForValue()).thenReturn(values);
-		when(values.setIfAbsent("reset:cooldown:" + id, "1", Duration.ofMinutes(1))).thenReturn(true, false);
-		assertTrue(service.allowResetRequest(id));
-		assertFalse(service.allowResetRequest(id));
+		when(values.increment(startsWith("reset:request-count:"))).thenReturn(reset.requestLimit() + 1L);
+		when(redis.hasKey(startsWith("reset:request-cooldown:"))).thenReturn(false, true);
+
+		assertThrows(TooManyPasswordAttemptsException.class,
+			() -> service.checkPasswordResetRequestLimit("alice@example.com"));
+		assertThrows(TooManyPasswordAttemptsException.class,
+			() -> service.checkPasswordResetRequestLimit("alice@example.com"));
+
+		verify(values).setIfAbsent(startsWith("reset:request-cooldown:"), eq("1"), eq(reset.requestCooldown()));
+		verify(values).increment(anyString());
+		verify(redis).delete(startsWith("reset:request-count:"));
+		verify(redis, never()).delete(codeKey);
 	}
 
 	@Test
-	void allowResetRequest_blocksResendsUntilExhaustedAttemptsExpire() {
-		when(redis.opsForValue()).thenReturn(values);
-		when(values.get(attemptsKey)).thenReturn("5", "6", null);
-		when(values.setIfAbsent("reset:cooldown:" + id, "1", Duration.ofMinutes(1))).thenReturn(true);
-
-		assertFalse(service.allowResetRequest(id));
-		assertFalse(service.allowResetRequest(id));
-		assertTrue(service.allowResetRequest(id));
-		verify(values).setIfAbsent("reset:cooldown:" + id, "1", Duration.ofMinutes(1));
-	}
-
-	@Test
-	void saveResetCode_storesOnlyHashAndClearsAttempts() {
+	void saveResetCode_preservesVerificationAttempts() {
 		when(redis.opsForValue()).thenReturn(values);
 		when(encoder.encode("012345")).thenReturn("hash");
 
 		service.saveResetCode(id, "012345");
 
-		verify(values).set(codeKey, "hash", Duration.ofMinutes(10));
-		verify(redis).delete(attemptsKey);
+		verify(values).set(codeKey, "hash", reset.codeTtl());
+		verify(redis, never()).delete(attemptsKey);
 		verifyNoMoreInteractions(values);
 	}
 
@@ -141,8 +147,8 @@ class RedisServiceTest {
 	}
 
 	@Test
-	void verifyAndConsumeResetCode_correctFifthGuessConsumesCode() {
-		submitWrongGuesses(4);
+	void verifyAndConsumeResetCode_correctLastGuessConsumesCode() {
+		submitWrongGuesses(reset.verificationLimit() - 1);
 		when(encoder.matches("012345", "hash")).thenReturn(true);
 		when(values.getAndDelete(codeKey)).thenReturn("hash");
 
@@ -150,7 +156,8 @@ class RedisServiceTest {
 
 		verify(values).getAndDelete(codeKey);
 		verify(redis).delete(attemptsKey);
-		verify(redis).expire(attemptsKey, Duration.ofMinutes(10));
+		verify(values, never()).setIfAbsent(anyString(), anyString(), any(Duration.class));
+		verify(redis).expire(attemptsKey, reset.codeTtl());
 	}
 
 	@Test
@@ -162,14 +169,21 @@ class RedisServiceTest {
 	}
 
 	@Test
-	void verifyAndConsumeResetCode_sixthGuessIsRejectedBeforeComparison() {
-		submitWrongGuesses(5);
+	void finalWrongGuessClearsOnlyAttemptsAndStartsCooldown() {
+		submitWrongGuesses(reset.verificationLimit() - 1);
+		assertThrows(TooManyPasswordAttemptsException.class,
+			() -> service.verifyAndConsumeResetCode(id, "999999"));
+		verify(redis).delete(attemptsKey);
+		verify(redis, never()).delete(codeKey);
+		verify(values).setIfAbsent("reset:verification-cooldown:" + id, "1", reset.verificationCooldown());
+		when(redis.hasKey("reset:verification-cooldown:" + id)).thenReturn(true);
 
-		assertFalse(service.verifyAndConsumeResetCode(id, "012345"));
+		assertThrows(TooManyPasswordAttemptsException.class,
+			() -> service.verifyAndConsumeResetCode(id, "012345"));
 
 		verify(encoder, never()).matches("012345", "hash");
 		verify(values, never()).getAndDelete(codeKey);
-		verify(redis).expire(attemptsKey, Duration.ofMinutes(10));
+		verify(redis).expire(attemptsKey, reset.codeTtl());
 	}
 
 	@Test
@@ -244,7 +258,8 @@ class RedisServiceTest {
 	private void submitWrongGuesses(int count) {
 		when(redis.opsForValue()).thenReturn(values);
 		when(values.get(codeKey)).thenReturn("hash");
-		when(values.increment(attemptsKey)).thenReturn(1L, 2L, 3L, 4L, 5L, 6L);
+		var attempts = new java.util.concurrent.atomic.AtomicLong();
+		when(values.increment(attemptsKey)).thenAnswer(call -> attempts.incrementAndGet());
 		when(encoder.matches("999999", "hash")).thenReturn(false);
 
 		for (int i = 0; i < count; i++) {
