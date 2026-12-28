@@ -22,6 +22,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -62,6 +63,21 @@ class AuthControllerMvcTest {
 
 	@MockitoBean
 	private UserDetailsService userDetailsService;
+
+	@Test
+	void logout_revokesAllSessionsForTheAuthenticatedUser() throws Exception {
+		UUID id = UUID.randomUUID();
+		mockMvc.perform(post("/api/v1/auth/logout").with(jwt().jwt(token -> token.subject(id.toString()))))
+			.andExpect(status().isNoContent())
+			.andExpect(content().string(""));
+		verify(redisService).revokeAll(id);
+	}
+
+	@Test
+	void logout_withoutAuthenticationLeavesSessionsUntouched() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/logout")).andExpect(status().isUnauthorized());
+		verifyNoInteractions(redisService);
+	}
 
 	@Test
 	void forgotPassword_whenValidEmailWithoutAuthentication_returnsAccepted() throws Exception {
