@@ -5,7 +5,7 @@ import org.IAM.controller.UsersController;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.IAM.service.JwtService;
@@ -124,7 +124,7 @@ class RegisterRequestValidationMvcTest {
 	}
 
 	@Test
-	void register_with255CharacterEmail_returnsCreated() throws Exception {
+	void register_with255CharacterEmail_returnsAccepted() throws Exception {
 		String email = "a".repeat(60) + "@" + ("b".repeat(63) + ".").repeat(3) + "io";
 		RegisterRequest registerRequest = new RegisterRequest(email, "Password123!");
 		String body = """
@@ -137,8 +137,8 @@ class RegisterRequestValidationMvcTest {
 		this.mockMvc.perform(post(REGISTER_URL)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.status").value(true));
+			.andExpect(status().isAccepted())
+			.andExpect(content().string(""));
 
 		verify(this.userService).register(registerRequest);
 	}
@@ -246,7 +246,7 @@ class RegisterRequestValidationMvcTest {
 	}
 
 	@Test
-	void register_with8CharacterPassword_returnsCreated() throws Exception {
+	void register_with8CharacterPassword_returnsAccepted() throws Exception {
 		RegisterRequest registerRequest = new RegisterRequest("alice@example.com", " abcdef~");
 		String body = """
 				{
@@ -258,14 +258,14 @@ class RegisterRequestValidationMvcTest {
 		this.mockMvc.perform(post(REGISTER_URL)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.status").value(true));
+			.andExpect(status().isAccepted())
+			.andExpect(content().string(""));
 
 		verify(this.userService).register(registerRequest);
 	}
 
 	@Test
-	void register_with72CharacterPassword_returnsCreated() throws Exception {
+	void register_with72CharacterPassword_returnsAccepted() throws Exception {
 		String password = "a".repeat(72);
 		RegisterRequest registerRequest = new RegisterRequest("alice@example.com", password);
 		String body = """
@@ -278,8 +278,8 @@ class RegisterRequestValidationMvcTest {
 		this.mockMvc.perform(post(REGISTER_URL)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.status").value(true));
+			.andExpect(status().isAccepted())
+			.andExpect(content().string(""));
 
 		verify(this.userService).register(registerRequest);
 	}

@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.util.Locale;
 import java.util.UUID;
 
+import org.IAM.config.PasswordResetProperties;
 import org.IAM.dto.RegisterRequest;
 import org.IAM.dto.UpdateProfileRequest;
 import org.IAM.dto.UserProfileResponse;
@@ -25,16 +26,18 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class UserService {
-	private static final Logger log = LoggerFactory.getLogger(UserService.class);
 	private final SecureRandom random = new SecureRandom();
 	private final RedisService redisService;
 	private final EmailService emailService;
+	private final PasswordResetProperties reset;
 	private final UserRepository userRepository;
 	private final UserProfileRepository userProfileRepository;
 	private final PasswordEncoder passwordEncoder;
 
 	public UserService(UserRepository userRepository, UserProfileRepository userProfileRepository,
-			PasswordEncoder passwordEncoder, RedisService redisService, EmailService emailService) {
+			PasswordEncoder passwordEncoder, RedisService redisService, EmailService emailService,
+			PasswordResetProperties reset) {
+		this.reset = reset;
 		this.userRepository = userRepository;
 		this.userProfileRepository = userProfileRepository;
 		this.passwordEncoder = passwordEncoder;
@@ -42,27 +45,33 @@ public class UserService {
 		this.emailService = emailService;
 	}
 
-	@Async
 	public void forgotPassword(String email) {
-		User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT)).orElse(null);
-		if (user == null || !Boolean.TRUE.equals(user.getIsActive())) {
-			return;
-		}
-		if (!redisService.allowResetRequest(user.getUserID())) {
+		String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+		redisService.checkPasswordResetRequestLimit(normalizedEmail);
+		User user = userRepository.findByEmail(normalizedEmail).orElse(null);
+		if (user == null) {
 			return;
 		}
 
 		String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
-		redisService.saveResetCode(user.getUserID(), passwordEncoder.encode(code));
-		try {
-			emailService.send(user.getEmail(), "Your password reset code",
-				"Your code is " + code + ". It expires in 10 minutes.\n\n"
-				+ "If you didn't request a password reset, ignore this email.");
-		} catch (MailException ex) {
-			log.error("Password reset email delivery failed ({})", ex.getClass().getSimpleName());
-		}
+		redisService.saveResetCode(user.getUserID(), code);
+		long seconds = reset.codeTtl().toSeconds();
+		String lifetime = seconds % 60 == 0 ? seconds / 60 + " minutes" : seconds + " seconds";
+		emailService.send(user.getEmail(), "Your password reset code",
+			"Your code is " + code + ". It expires in " + lifetime + ".");
 	}
-	
+
+	public void resetPassword(String email, String code, String newPassword) {
+		User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT))
+			.orElseThrow(() -> new BadCredentialsException("Invalid or expired code"));
+		if (!redisService.verifyAndConsumeResetCode(user.getUserID(), code)) {
+			throw new BadCredentialsException("Invalid or expired code");
+		}
+
+		updatePassword(user, newPassword);
+		redisService.revokeAll(user.getUserID());
+	}
+
 	@Transactional
 	public void register(RegisterRequest registerRequest){
 		String email = registerRequest.email().trim().toLowerCase(Locale.ENGLISH);
@@ -83,14 +92,14 @@ public class UserService {
 		if(!passwordEncoder.matches(oldPassword, user.getPassword())) {
 			throw new BadCredentialsException("Invalid credential");
 		}
-		user.setPassword(this.passwordEncoder.encode(newPassword));
+		updatePassword(user, newPassword);
+	}
+
+	private void updatePassword(User user, String newPassword) {
+		user.setPassword(passwordEncoder.encode(newPassword));
 		this.userRepository.save(user);
 	}
 
-	private UserProfile findProfile(UUID userId) {
-		return userProfileRepository.findById(userId)
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User profile not found"));
-	}
 
 	@Transactional
 	public void updateProfile(UUID userId, UpdateProfileRequest request) {
@@ -110,6 +119,11 @@ public class UserService {
 		if (request.avatarUrl() != null) {
 			profile.setAvatarUrl(blankToNull(request.avatarUrl()));
 		}
+	}
+
+	private UserProfile findProfile(UUID userId) {
+		return userProfileRepository.findById(userId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User profile not found"));
 	}
 
 	private static String blankToNull(String value) {

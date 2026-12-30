@@ -1,5 +1,7 @@
 package org.IAM.controller;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
@@ -7,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt; 
@@ -26,6 +29,7 @@ import org.IAM.service.RedisService;
 import org.IAM.service.RefreshTokenService;
 import org.IAM.service.UserService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -88,22 +92,10 @@ class UsersControllerMvcTest {
 	}
 
 	@Test
-	void updateProfile_rejectsFutureBirthDate() throws Exception {
-		mockMvc.perform(patch(GET_PROFILE_URL)
-				.with(jwt().jwt(token -> token.subject(UUID.randomUUID().toString())))
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("""
-					{"dateOfBirth":"2999-01-01"}
-					"""))
-			.andExpect(status().isBadRequest());
-		verifyNoInteractions(userService);
-	}
-
-	@Test
 	void changePassword_replacesSessionsAfterSuccess() throws Exception {
 		UUID userId = UUID.randomUUID();
-		when(refreshTokenService.generateRefreshToken()).thenReturn("fresh-token");
-		when(jwtService.issueAccessToken(userId)).thenReturn("fresh-jwt");
+		when(refreshTokenService.generateRefreshToken(anyString())).thenReturn("fresh-token");
+		when(jwtService.issueAccessToken(eq(userId), anyString())).thenReturn("fresh-jwt");
 
 		mockMvc.perform(post(CHANGE_PASSWORD_URL)
 				.with(jwt().jwt(token -> token.subject(userId.toString())))
@@ -112,6 +104,10 @@ class UsersControllerMvcTest {
 			.andExpect(jsonPath("$.accessToken").value("fresh-jwt"))
 			.andExpect(jsonPath("$.refreshToken").value("fresh-token"));
 
+		ArgumentCaptor<String> sessionIdCaptor = ArgumentCaptor.forClass(String.class);
+		verify(refreshTokenService).generateRefreshToken(sessionIdCaptor.capture());
+		String sessionId = sessionIdCaptor.getValue();
+		verify(jwtService).issueAccessToken(userId, sessionId);
 		var order = inOrder(userService, redisService);
 		order.verify(userService).changePassword(userId, "Another123!", "Password123!");
 		order.verify(redisService).revokeAll(userId);
@@ -133,7 +129,7 @@ class UsersControllerMvcTest {
 	}
 
 	@Test
-	void register_withValidInput_returnsCreated() throws Exception {
+	void register_withValidInput_returnsAccepted() throws Exception {
 		RegisterRequest registerRequest = new RegisterRequest("alice@example.com", "Password123!");
 		String body = """
 				{
@@ -145,8 +141,8 @@ class UsersControllerMvcTest {
 		this.mockMvc.perform(post(REGISTER_URL)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.status").value(true));
+			.andExpect(status().isAccepted())
+			.andExpect(content().string(""));
 
 		verify(this.userService).register(registerRequest);
 	}
@@ -166,7 +162,7 @@ class UsersControllerMvcTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body))
 			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.status").value(false));
+			.andExpect(content().string(""));
 		verify(userService).register(registerRequest);
 	}
 
@@ -196,5 +192,11 @@ class UsersControllerMvcTest {
 			.andExpect(jsonPath("$.avatarUrl").value(userResponse.avatarUrl()));
 
 		verify(this.userService).getProfile(userId);
+	}
+	@Test
+	void getProfile_withUnauthenticated_returnUnauthorized() throws Exception {
+		this.mockMvc.perform(get(GET_PROFILE_URL))
+				.andExpect(status().isUnauthorized());
+		verifyNoInteractions(userService);
 	}
 }

@@ -1,3 +1,3 @@
 package org.IAM.dto;
 
-public record LoginResponse(String accesstoken, String refreshToken, String tokenType){}
+public record LoginResponse(String accessToken, String refreshToken, String tokenType){}
