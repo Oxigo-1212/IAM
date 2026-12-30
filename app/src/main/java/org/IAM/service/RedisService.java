@@ -166,6 +166,6 @@ public class RedisService {
 			return false;
 		}
 		var userIds = redisTemplate.opsForValue().multiGet(digests);
-		return userIds != null && userIds.contains(userId.toString());
+		return userIds != null && userIds.contains(userId);
 	}
 }
