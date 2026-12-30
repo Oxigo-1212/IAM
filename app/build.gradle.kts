@@ -42,6 +42,14 @@ tasks.withType<Test> {
 }
 
 tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
+    debugOptions {
+        enabled.set(true)
+        host.set("127.0.0.1")
+        port.set(5005)
+        server.set(true)
+        suspend.set(false)
+    }
+
     val envFile = rootProject.file(".env")
     if (envFile.exists()) {
         envFile.readLines()

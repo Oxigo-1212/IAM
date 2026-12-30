@@ -53,8 +53,7 @@ Yêu cầu kỹ thuật:
     • Bảo mật:
         ◦ Mã hóa mật khẩu người dùng (sử dụng BCryptPasswordEncoder).
         ◦ Bảo vệ các API bằng cách sử dụng cơ chế xác thực và phân quyền của Spring Security.
-        ◦ Kiểm tra và ngăn chặn các lỗ hổng bảo mật phổ biến (SQL Injection, XSS, CSRF).
-        ◦ Sử dụng HTTPS (SSL/TLS) cho giao tiếp an toàn (nếu có thể).
+        ◦ Kiểm tra và ngăn chặn các lỗ hổng bảo mật phổ biến (SQL Injection, XSS, CSRF). ◦ Sử dụng HTTPS (SSL/TLS) cho giao tiếp an toàn (nếu có thể).
     • API RESTful:
         ◦ Tuân thủ các nguyên tắc thiết kế API RESTful.
         ◦ Sử dụng các phương thức HTTP phù hợp (GET, POST, PUT, DELETE).
@@ -63,3 +62,98 @@ Yêu cầu kỹ thuật:
         ◦ Xử lý và trả về thông báo lỗi rõ ràng cho người dùng khi có lỗi xảy ra.
         ◦ Sử dụng cơ chế Exception Handler của Spring Boot.
 
+Đề bài  Xây dựng IAM Service 2 
+
+1. Tích hợp Keycloak như một Identity Server 
+
+    Hệ thống cho phép lựa chọn bật/tắt sử dụng Keycloak thông qua cấu hình: 
+
+    Khi bật Keycloak: 
+
+    Xác thực request: Khi người dùng gọi tới /login thì trả về thông báo yêu cầu người dùng truy cập trang đăng nhập USER của keycloak (Trang này có thể dùng trang mặc định của keycloak hoặc viết 1 trang web riêng tích hợp keycloak.js). Mở trình duyệt vào trang đăng nhập, Sau khi đăng nhập lấy được access_token. Dùng Bearer access token đó gắn vào các request, mỗi request  kiểm tra thông tin user trong database của iam, nếu database của iam có thì mới cho thực hiện request. 
+
+    Register: Tạo tài khoản trên Keycloak và đồng bộ với database nội bộ. 
+
+    Logout: Gọi API logout của Keycloak. 
+
+    Refresh Token: Làm mới token từ Keycloak. 
+
+    Khi tắt Keycloak (selft-idp): 
+
+    Sử dụng thông tin user trong database nội bộ. 
+
+2. API quản lý người dùng 
+
+    Yêu cầu các API quản lý người dùng: 
+
+    Tạo user. 
+
+    Xoá mềm user. 
+
+    Khoá/Mở khoá user. 
+
+    Reset mật khẩu. 
+
+    Xem danh sách user (hỗ trợ tìm kiếm và phân trang). 
+
+    Xem thông tin chi tiết của user. 
+
+    Gán vai trò cho user. 
+
+    Tất cả API phải hỗ trợ cả self-IDP và tích hợp Keycloak. 
+
+3. Phân quyền RBAC 
+
+    Thêm tính năng RBAC với các API quản lý: 
+
+    CRUD quyền. 
+
+    CRUD vai trò. 
+
+    Gán quyền cho vai trò. 
+
+    Gán vai trò cho user. 
+
+    Sử dụng @PreAuthorize hasPermission() để xác định quyền cho từng API. 
+
+4. Chức năng xóa mềm 
+
+    Tất cả hành động xóa trong hệ thống phải là xóa mềm, sử dụng trường deleted. 
+
+5. AuditorAware 
+
+    Ghi nhận người thực hiện các thay đổi trong hệ thống (Auditor). 
+
+6. Pagination 
+
+    Hỗ trợ phân trang cho các API lấy danh sách (user, vai trò, quyền). 
+
+7. Tích hợp Swagger 
+
+    Tích hợp Swagger để tự động sinh tài liệu API. 
+
+    Viết thông tin về dự án trên Readme.MD của Github để khi vào thấy được thông tin dự án luôn (Liệt kê các công nghệ spring boot sử dụng, các chức năng nổi bật mà các bạn tâm đắc). 
+
+8. Logging 
+
+    Yêu cầu logging với các thông tin: 
+
+    Log theo ngày (log rolling). 
+
+    Log request, response và exception. 
+
+    Không log thông tin nhạy cảm như mật khẩu. 
+
+9. Vai trò hệ thống 
+
+    Tạo các vai trò mặc định: 
+
+    Quản lý người dùng: Có quyền truy cập các API quản lý user. 
+
+    Quản trị hệ thống: Có quyền truy cập các API quản lý quyền và vai trò. 
+
+10. Tính năng nâng cao (Không bắt buộc) 
+
+    Thêm chức năng cho phép user đổi mật khẩu khi sử dụng Keycloak làm Identity Server. 
+
+    Tích hợp Google SSO. 
