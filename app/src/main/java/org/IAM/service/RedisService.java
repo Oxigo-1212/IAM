@@ -123,6 +123,15 @@ public class RedisService {
 		return true;
 	}
 
+	public boolean allowResetRequest(UUID userId) {
+		return Boolean.TRUE.equals(redisTemplate.opsForValue()
+			.setIfAbsent("reset:cooldown:" + userId, "1", Duration.ofMinutes(1)));
+	}
+
+	public void saveResetCode(UUID userId, String codeHash) {
+		redisTemplate.opsForValue().set("reset:code:" + userId, codeHash, Duration.ofMinutes(10));
+	}
+
 	public void revoke(String refreshToken) {
 		String digest = refreshTokenService.hashRefreshToken(refreshToken);
 		// Only one concurrent refresh can claim this token.
