@@ -9,3 +9,13 @@ build
 
 # Keep local credentials out of version control
 /.env
+
+/*.md
+
+/*.vim
+
+/quickfix-*
+
+/.vscode
+
+/request/*
